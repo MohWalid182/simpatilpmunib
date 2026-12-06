@@ -172,13 +172,6 @@
           <!-- TAB 1: LOGIN PESERTA -->
           <form id="formLoginPeserta" onsubmit="handleLoginPeserta(event)" class="space-y-4 animate-view">
             <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Cari / Pilih Akun Terdaftar (Opsional)</label>
-              <select id="selectQuickPeserta" onchange="fillNidnFromSelect(this.value)" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition">
-                <option value="">-- Pilih Nama Peserta atau Ketik NIDN di Bawah --</option>
-              </select>
-            </div>
-
-            <div>
               <label for="loginNidn" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">NIDN / NIP / ID Pegawai <span class="text-rose-500">*</span></label>
               <input type="text" id="loginNidn" required placeholder="Contoh: 0715088201" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-medium focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition" />
             </div>
@@ -914,10 +907,8 @@
             radius_maks: Number(json.settings.radius_maks)
           };
           APP_STATE.activeKegiatan = json.activeKegiatan || [];
-          APP_STATE.pesertaList = json.peserta || [];
 
           applyBrandIdentity();
-          populateQuickPesertaSelect();
           populateActiveKegiatanSelect();
 
           badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Terhubung Server';
@@ -968,21 +959,6 @@
       }
       document.getElementById('dispCenterCoords').textContent =
         `${Number(APP_STATE.settings.lat_pusat).toFixed(6)}, ${Number(APP_STATE.settings.lon_pusat).toFixed(6)} (Maks ${Number(APP_STATE.settings.radius_maks)}m)`;
-    }
-
-    function populateQuickPesertaSelect() {
-      const sel = document.getElementById('selectQuickPeserta');
-      sel.innerHTML = '<option value="">-- Pilih Nama Peserta atau Ketik NIDN di Bawah --</option>';
-      APP_STATE.pesertaList.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.NIDN_NIP;
-        opt.textContent = `${p.Nama_Lengkap} (${p.NIDN_NIP})`;
-        sel.appendChild(opt);
-      });
-    }
-
-    function fillNidnFromSelect(val) {
-      if (val) document.getElementById('loginNidn').value = val;
     }
 
     function populateActiveKegiatanSelect() {
@@ -1132,8 +1108,6 @@
         const res = await postToGas(payload);
         Swal.close();
         if (res && res.status === 'success') {
-          APP_STATE.pesertaList.push(res.peserta);
-          populateQuickPesertaSelect();
           await Swal.fire('Berhasil!', 'Akun peserta berhasil dibuat. Anda akan diarahkan ke form presensi.', 'success');
           enterPesertaDashboard(res.peserta);
         } else {
@@ -1715,10 +1689,8 @@
 
           // Sinkronkan juga ke state publik
           APP_STATE.activeKegiatan = APP_STATE.adminData.kegiatan.filter(k => String(k.Status).toLowerCase() === 'aktif');
-          APP_STATE.pesertaList = APP_STATE.adminData.peserta;
           applyBrandIdentity();
           populateActiveKegiatanSelect();
-          populateQuickPesertaSelect();
 
           renderAdminStatistik();
           renderTabelKegiatan();

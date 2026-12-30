@@ -102,7 +102,7 @@
     /**
      * GANTI URL DI BAWAH INI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA (/exec)
      */
-    const API_URL = "https://script.google.com/macros/s/AKfycbzKER7XU1bxTV3KQxESPvrH5cttWHMl5gOBw979G1kjyAwQqIzWPYvOwMbfvXtGQ_cn/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxZSd-r_EC8JWCYrc1OpzaG3y1v8U5kqxCOiK4PDa12sE9rugfFeuDo-4OzhPZM0iwXBQ/exec";
   </script>
 
   <!-- TOP NAVBAR -->
@@ -570,7 +570,7 @@
             <div class="sm:col-span-2 lg:col-span-6 p-4 rounded-2xl bg-slate-50 border border-slate-200">
               <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <span class="text-xs font-bold text-slate-700">Lokasi Kegiatan (kosongkan jika memakai lokasi di menu Pengaturan)</span>
-                <button type="button" onclick="ambilLokasiKegiatan()" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">📍 Ambil Lokasi Saya</button>
+                <button type="button" id="btnLokasiKeg" onclick="ambilLokasiKegiatan()" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">📍 Ambil Lokasi Saya</button>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div><label class="block text-xs font-bold text-slate-600 mb-1">Latitude</label><input type="number" step="any" id="kegLat" placeholder="-7.721450" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none" /></div>
@@ -859,6 +859,11 @@
     // Mengubah karakter khusus agar isian pengguna tampil sebagai teks biasa
     function esc(v) {
       return String(v ?? '').replace(/[&<>"'`]/g, c => '&#' + c.charCodeAt(0) + ';');
+    }
+
+    // Notifikasi kecil di pojok, tidak menghalangi layar
+    function notif(pesan, ikon = 'success') {
+      Swal.fire({ toast: true, position: 'top-end', icon: ikon, title: pesan, showConfirmButton: false, timer: 3000, timerProgressBar: true });
     }
 
     // STATE APLIKASI
@@ -1200,7 +1205,7 @@
         APP_STATE.currentUser = res.peserta;
         renderPesertaIdentity();
         toggleEditProfilModal(false);
-        Swal.fire('Tersimpan', res.message, 'success');
+        notif(res.message);
       } else {
         Swal.fire('Gagal', res ? res.message : 'Gagal memperbarui profil.', 'error');
       }
@@ -1247,15 +1252,29 @@
         Swal.fire('Tidak Didukung', 'Browser tidak mendukung GPS.', 'error');
         return;
       }
+      const btn = document.getElementById('btnLokasiKeg');
+      const selesai = () => { btn.disabled = false; btn.textContent = '📍 Ambil Lokasi Saya'; };
+      btn.disabled = true;
+      btn.textContent = '⏳ Mengambil lokasi...';
       navigator.geolocation.getCurrentPosition(
         pos => {
+          selesai();
           document.getElementById('kegLat').value = pos.coords.latitude.toFixed(6);
           document.getElementById('kegLon').value = pos.coords.longitude.toFixed(6);
           const r = document.getElementById('kegRadius');
           if (!r.value) r.value = APP_STATE.settings.radius_maks;
+          const akurasi = Math.round(pos.coords.accuracy);
+          if (akurasi > 100) {
+            Swal.fire('Lokasi Kurang Akurat', `Lokasi terisi, tetapi bisa meleset sekitar ${akurasi} meter. Sebaiknya ambil lewat HP di ruang rapat.`, 'warning');
+          } else {
+            notif(`Lokasi berhasil diambil (akurasi ${akurasi} m)`);
+          }
         },
-        err => Swal.fire('Gagal', 'Tidak dapat mengambil GPS: ' + err.message, 'error'),
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        err => {
+          selesai();
+          Swal.fire('Gagal Mengambil Lokasi', err.code === 1 ? 'Izinkan akses lokasi di pengaturan browser.' : 'Aktifkan GPS lalu coba lagi.', 'error');
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
       );
     }
 
@@ -1897,8 +1916,8 @@
       const res = await postToGas(payload);
       if (res && res.status === 'success') {
         resetFormKegiatan();
-        await loadAdminData(true);
-        Swal.fire('Berhasil', res.message, 'success');
+        loadAdminData(true);
+        notif(res.message);
       } else {
         Swal.fire('Gagal', res ? res.message : 'Error', 'error');
       }
@@ -1908,8 +1927,11 @@
       Swal.fire({ title: 'Mengubah Status...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
       const res = await postToGas({ action: 'toggleKegiatanStatus', pin: APP_STATE.adminPin, id_kegiatan: id, new_status: newStatus });
       if (res && res.status === 'success') {
-        await loadAdminData(true);
+        APP_STATE.adminData.kegiatan.forEach(k => { if (String(k.ID_Kegiatan) === String(id)) k.Status = newStatus; });
+        renderTabelKegiatan();
         Swal.close();
+        notif('Status diubah.');
+        loadAdminData(true);
       } else {
         Swal.fire('Gagal', res ? res.message : 'Error', 'error');
       }
@@ -1921,8 +1943,10 @@
       Swal.fire({ title: 'Menghapus...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
       const res = await postToGas({ action: 'deleteKegiatan', pin: APP_STATE.adminPin, id_kegiatan: id });
       if (res && res.status === 'success') {
-        await loadAdminData(true);
-        Swal.fire('Terhapus', res.message, 'success');
+        APP_STATE.adminData.kegiatan = APP_STATE.adminData.kegiatan.filter(k => String(k.ID_Kegiatan) !== String(id));
+        renderTabelKegiatan();
+        loadAdminData(true);
+        notif(res.message);
       } else {
         Swal.fire('Gagal', res ? res.message : 'Error', 'error');
       }
@@ -1996,8 +2020,8 @@
       const res = await postToGas(payload);
       if (res && res.status === 'success') {
         resetFormPesertaAdmin();
-        await loadAdminData(true);
-        Swal.fire('Berhasil', res.message, 'success');
+        loadAdminData(true);
+        notif(res.message);
       } else {
         Swal.fire('Gagal', res ? res.message : 'Error', 'error');
       }
@@ -2009,8 +2033,10 @@
       Swal.fire({ title: 'Menghapus...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
       const res = await postToGas({ action: 'deletePesertaAdmin', pin: APP_STATE.adminPin, id_peserta: id });
       if (res && res.status === 'success') {
-        await loadAdminData(true);
-        Swal.fire('Terhapus', res.message, 'success');
+        APP_STATE.adminData.peserta = APP_STATE.adminData.peserta.filter(p => String(p.ID_Peserta) !== String(id));
+        renderTabelPesertaAdmin();
+        loadAdminData(true);
+        notif(res.message);
       } else {
         Swal.fire('Gagal', res ? res.message : 'Error', 'error');
       }
@@ -2367,8 +2393,8 @@
 
         if (res && res.status === 'success') {
           if (newPin) APP_STATE.adminPin = newPin;
-          await loadAdminData(true);
-          Swal.fire('Tersimpan', res.message, 'success');
+          loadAdminData(true);
+          notif(res.message);
         } else {
           Swal.fire('Gagal', res ? res.message : 'Gagal menyimpan pengaturan.', 'error');
         }
@@ -2426,7 +2452,7 @@
   #adminNav .admin-tab-btn{display:flex;align-items:center;gap:10px;border:0;text-align:left}
   #adminNav .admin-tab-btn.bg-emerald-600{background:var(--emas)!important;color:#1e3a8a!important}
   @media(min-width:1024px){
-    #viewAdmin:not(.hidden){display:grid;grid-template-columns:240px minmax(0,1fr);gap:1.25rem;align-items:start}
+    #viewAdmin:not(.hidden){display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-rows:auto 1fr;gap:1.25rem;align-items:start}
     #viewAdmin>*{margin:0!important;grid-column:2}
     #viewAdmin>#adminNav{grid-column:1;grid-row:1/span 2;flex-direction:column;position:sticky;top:84px;background:linear-gradient(180deg,#1e3a8a,#312e81);padding:18px 12px!important;border-radius:24px;min-height:70vh}
     #adminNav .admin-tab-btn{background:transparent;color:#e0e7ff;padding:.85rem 1rem}
@@ -2446,6 +2472,15 @@
     #viewAuth h2{font-size:1.35rem}
     #viewAuth h2~p:last-child{display:none}
   }
+  .swal2-popup{border-radius:22px!important;font-family:'Plus Jakarta Sans',sans-serif}
+  .swal2-title{font-size:1.15rem!important}
+  .swal2-popup.swal2-toast{border-radius:14px!important;box-shadow:0 12px 30px -10px rgba(15,23,42,.35)!important}
+  /* kotak filter rekap: filter di atas, tombol di bawah */
+  #adminPanel-rekap>div:first-child>div{flex-direction:column!important;align-items:stretch!important}
+  #adminPanel-rekap>div:first-child>div>div:first-child{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))!important}
+  #adminPanel-rekap select,#adminPanel-rekap input[type=month]{height:48px}
+  #adminPanel-rekap>div:first-child>div>div:last-child{justify-content:flex-end;border-top:1px solid #e6e9f7;padding-top:14px}
+  @media(max-width:640px){#adminPanel-rekap>div:first-child>div>div:last-child button{width:100%;justify-content:center}}
 </style>
 
 <script>
